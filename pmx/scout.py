@@ -16,7 +16,6 @@ from . import api
 from .api import STORE
 from .export import ROOT, export
 
-V1 = "https://data-api.polymarket.com/v1"
 CATEGORIES = ("OVERALL", "POLITICS", "SPORTS", "CRYPTO", "CULTURE", "MENTIONS", "WEATHER", "ECONOMICS", "TECH", "FINANCE", "ESPORTS")
 PERIODS = ("DAY", "WEEK", "MONTH", "ALL")
 DELAYS = (("m60", 60), ("m15", 15), ("m5", 5), ("m1", 1))     # longest first: the verdict names the longest delay that still pays
@@ -29,9 +28,12 @@ BIG = 300_000                                                # above this many t
 
 def leaderboard(category: str = "OVERALL", period: str = "WEEK", n: int = 10) -> list[dict]:
     """Top n wallets by profit in one category of the Polymarket leaderboard."""
-    rows = api.get(f"{V1}/leaderboard", {"timePeriod": period, "orderBy": "PNL", "limit": n, "category": category}) or []
-    return [{"wallet": r["proxyWallet"].lower(), "name": r.get("userName") or r["proxyWallet"][:10], "pnl": r.get("pnl"),
-             "volume": r.get("vol")} for r in rows if r.get("proxyWallet")]
+    # Data API v1 answers 410 since 02.11.2026; v2 wraps rows in "data" and names the wallet user_id
+    d = api.get(f"{api.DATA}/leaderboard", {"time_period": period.lower(), "sort_by": "PNL", "limit": n,
+                                           "category": category.lower()}) or {}
+    rows = d.get("data") if isinstance(d, dict) else d
+    return [{"wallet": r["user_id"].lower(), "name": r.get("user_name") or r["user_id"][:10], "pnl": r.get("pnl"),
+             "volume": r.get("volume")} for r in rows or [] if r.get("user_id")]
 
 
 def xray(wallet: str, days: int | None = None, log=print) -> Path:
